@@ -278,3 +278,80 @@ class ActorCriticAgent:
         # Generate price with trend and volaitlity
         returns = np.random.randn(n_samples) * 0.02
         price = 30000 * np.exp(np.cumsum(returns))
+
+        df = pd.DataFrame([
+            'timestamp': dates,
+            'open': price + np.random.randn(n_samples) * 50,
+            'high': price + np.abs(np.random.randn(n_samples)) * 100,
+            'low': price - np.abs(np.random.randn(n_samples)) * 100,
+            'close': price,
+            'volume': np.abs(np.random.randn(n_samples)) * 1000000
+        ])
+
+        return df
+
+    # Training function
+    def train_agent(episodes = 100):
+        # Generate or load data
+        df = generate_crypto_data(10000)
+
+        # Split into train and test
+        train_size = int(len(df) * 0.8)
+        train_df = df[:train_size]
+        test_df = df[train_size:]
+
+        # Create environment and agent
+        env = TradingEnv(train_df)
+        state_dim = env.observation_space.shape[0]
+        action_dim = env.action_space.n
+        agent = ActorCriticAgent(state_dim, action_dim)
+
+        print(f"Training Actor-Critic Agent on {len(train_df)} 15-min candles")
+        print(f"State dimension: {state_dim}, Action dimension: {action_dim}")
+        print("=" * 50)
+
+        episode_rewards = []
+
+        for episode in range(episodes):
+            state = env.reset()
+            episode_reward = 0
+            done = False
+
+            while not done:
+                action = agent.select_action(state, training = True)
+                next_state, reward, done, info = env.step(action)
+
+                agent.rewards.append(reward)
+                episode_reward += reward
+
+                state = next_state
+
+            # Update networks
+            actor_loss, critic_loss = agent.update()
+            episode_rewards.append(episode_reward)
+
+            # Logging
+            if (episode + 1) % 10 == 0:
+                avg_rewards = np.mean(episode_rewards[-10:])
+                final_value = info['portfolio_value']
+                win_rate = info['winning_trades'] * 100 / max(info['total_trades'], 1)
+
+                print(f"Episode {episode + 1}/{episodes}")
+                print(f"  Avg Reward: {avg_reward:.2f}")
+                print(f"  Final Portfolio: ${final_value:.2f}")
+                print(f"  Win Rate: {win_rate:.1f}%")
+                print(f"  Actor Loss: {actor_loss:.4f}, Critic Loss: {critic_loss:.4f}")
+                print("-" * 80)
+
+        return agent, env, test_df
+
+# Main execution
+if __name__ == "__main__":
+    agent, env, test_df = train_agent(episodes = 100)
+
+    print("\nTraining completed!")
+    print("To test the agent, use the test_df with the trained agent.")
+    print("\nTo use with real data:")
+    print("1. Fetch data using CCXT or similar library")
+    print("2. Replace generate_crypto_data() with your data loader")
+    print("3. Ensure data has: timestamp, open, high, low, close, volume columns")
